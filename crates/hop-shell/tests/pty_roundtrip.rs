@@ -131,6 +131,46 @@ async fn shell_session_reports_cwd_changes() {
     session.shutdown().await.expect("shutdown failed");
 }
 
+/// Running a program is reported as a ForegroundChanged event, and so is
+/// getting the prompt back - what naming a tab after Claude relies on.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn shell_session_reports_foreground_program() {
+    async fn wait_for(rx: &mut mpsc::UnboundedReceiver<SessionEvent>, want: &str) {
+        timeout(Duration::from_secs(5), async {
+            loop {
+                match rx.recv().await.expect("session event stream ended unexpectedly") {
+                    SessionEvent::ForegroundChanged { command } if command == want => return,
+                    _ => {}
+                }
+            }
+        })
+        .await
+        .unwrap_or_else(|_| panic!("never saw {want:?} in the foreground"));
+    }
+
+    // Named `claude` through a symlink, like any program started by name.
+    let dir = std::env::temp_dir().join(format!("hop-foreground-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("create temp dir");
+    let program = dir.join("claude");
+    let _ = std::fs::remove_file(&program);
+    std::os::unix::fs::symlink("/bin/bash", &program).expect("symlink");
+
+    let mut session = ShellSession::new(ShellConnectOptions { shell_command: Some("/bin/sh".to_string()), ..Default::default() });
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    session.start(tx).await.expect("session failed to start");
+    wait_for_state(&mut rx, SessionState::Connected).await;
+    wait_for(&mut rx, "sh").await;
+
+    session.write(Bytes::from(format!("'{}' --norc\n", program.display()))).await.expect("write failed");
+    wait_for(&mut rx, "claude").await;
+    session.write(Bytes::from_static(b"exit\n")).await.expect("write failed");
+    wait_for(&mut rx, "sh").await;
+
+    session.shutdown().await.expect("shutdown failed");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// The command runner runs out of band, in the given directory, and hands
 /// back the exit code - what a folder action's status check relies on.
 #[cfg(unix)]

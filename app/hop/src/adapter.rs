@@ -173,6 +173,7 @@ fn emit(app: &AppHandle, id: &str, event: &SessionEvent) {
         SessionEvent::Data { .. } => "data",
         SessionEvent::TitleChanged { .. } => "title",
         SessionEvent::CwdChanged { .. } => "cwd",
+        SessionEvent::ForegroundChanged { .. } => "foreground",
         SessionEvent::StateChanged { .. } => "state",
         SessionEvent::Closed { .. } => "closed",
         SessionEvent::Error { .. } => "error",

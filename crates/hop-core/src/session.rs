@@ -55,6 +55,10 @@ pub enum SessionEvent {
     /// see this directly (see hop-shell); other protocols leave it to the
     /// frontend, which reads it from the terminal's own escape sequences.
     CwdChanged { path: String },
+    /// A different program took over the session's terminal: its process
+    /// name, or the shell's own name while it sits at the prompt. Local
+    /// shells on Linux only (see hop-shell).
+    ForegroundChanged { command: String },
     /// Connection state changed (used to drive the status dot in the UI).
     StateChanged { state: SessionState },
     /// The session ended, cleanly or otherwise.

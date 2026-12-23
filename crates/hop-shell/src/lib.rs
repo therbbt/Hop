@@ -112,7 +112,7 @@ impl Session for ShellSession {
         #[cfg(target_os = "linux")]
         if let Some(pid) = child.process_id() {
             let events = events.clone();
-            std::thread::spawn(move || watch_cwd(pid, events));
+            std::thread::spawn(move || watch_shell(pid, events));
         }
 
         self.master = Some(pair.master);
@@ -230,15 +230,17 @@ fn read_loop(mut reader: Box<dyn Read + Send>, events: mpsc::UnboundedSender<Ses
     let _ = events.send(SessionEvent::Closed { reason: None });
 }
 
-/// Reports the shell's working directory whenever it changes, read from
-/// `/proc/<pid>/cwd` - so it follows every `cd` without the shell needing
-/// any prompt setup of its own. Polled because nothing announces a `cd`;
+/// Reports the shell's working directory and the program in its terminal's
+/// foreground whenever either changes, read from `/proc` - so it follows
+/// every `cd` and command without the shell needing any prompt setup of its
+/// own. Polled because nothing announces these;
 /// stops once the shell is gone (the link no longer resolves) or nobody is
 /// listening anymore.
 #[cfg(target_os = "linux")]
-fn watch_cwd(pid: u32, events: mpsc::UnboundedSender<SessionEvent>) {
+fn watch_shell(pid: u32, events: mpsc::UnboundedSender<SessionEvent>) {
     let link = format!("/proc/{pid}/cwd");
     let mut last: Option<std::path::PathBuf> = None;
+    let mut last_foreground: Option<String> = None;
     while let Ok(cwd) = std::fs::read_link(&link) {
         if last.as_ref() != Some(&cwd) {
             let path = cwd.to_string_lossy().into_owned();
@@ -247,8 +249,33 @@ fn watch_cwd(pid: u32, events: mpsc::UnboundedSender<SessionEvent>) {
             }
             last = Some(cwd);
         }
+        let foreground = foreground_command(pid);
+        if foreground.is_some() && foreground != last_foreground {
+            let command = foreground.clone().unwrap_or_default();
+            if events.send(SessionEvent::ForegroundChanged { command }).is_err() {
+                break;
+            }
+            last_foreground = foreground;
+        }
         std::thread::sleep(std::time::Duration::from_millis(500));
     }
+}
+
+/// The name of the process leading the foreground group of `pid`'s
+/// terminal - the shell itself at the prompt, otherwise what it's running.
+#[cfg(target_os = "linux")]
+fn foreground_command(pid: u32) -> Option<String> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    let comm = std::fs::read_to_string(format!("/proc/{}/comm", foreground_pgid(&stat)?)).ok()?;
+    Some(comm.trim_end().to_string())
+}
+
+/// `tpgid` from a `/proc/<pid>/stat` line. Counted from the last `)`, since
+/// the process name before it can itself contain spaces and parentheses.
+#[cfg(target_os = "linux")]
+fn foreground_pgid(stat: &str) -> Option<u32> {
+    // After the name: state ppid pgrp session tty_nr tpgid ...
+    stat.rsplit_once(')')?.1.split_whitespace().nth(5)?.parse().ok()
 }
 
 /// Env changes that undo what an AppImage's AppRun did to Hop's own env,
@@ -297,6 +324,15 @@ fn default_shell() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn foreground_pgid_survives_odd_process_names() {
+        assert_eq!(foreground_pgid("42 (bash) S 1 42 42 34817 99 4194304 0"), Some(99));
+        assert_eq!(foreground_pgid("42 (a) b (c) S 1 42 42 34817 99 4194304 0"), Some(99));
+        // No terminal: tpgid is -1.
+        assert_eq!(foreground_pgid("42 (bash) S 1 42 42 0 -1 4194304 0"), None);
+    }
 
     #[test]
     fn appimage_env_fixups_strip_the_mount() {
