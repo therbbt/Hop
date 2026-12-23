@@ -15,6 +15,8 @@ export type SessionEvent =
   | { type: "title_changed"; title: string }
   /** A local shell's working directory changed (Linux only, see hop-shell). */
   | { type: "cwd_changed"; path: string }
+  /** A different program is in a local shell's foreground (Linux only). */
+  | { type: "foreground_changed"; command: string }
   | { type: "state_changed"; state: SessionState }
   | { type: "closed"; reason: string | null }
   | { type: "error"; message: string }
@@ -560,6 +562,7 @@ export async function subscribeSession(
     ["data", (p) => p as SessionEvent],
     ["title", (p) => p as SessionEvent],
     ["cwd", (p) => p as SessionEvent],
+    ["foreground", (p) => p as SessionEvent],
     ["state", (p) => p as SessionEvent],
     ["closed", (p) => p as SessionEvent],
     ["error", (p) => p as SessionEvent],

@@ -3,6 +3,7 @@ import {
   collectPaneIds,
   collectResizers,
   computePaneRects,
+  displayTitle,
   insertSplit,
   removePane,
   updateSplitSizes,
@@ -12,6 +13,21 @@ import {
 } from "./panes";
 
 const leaf = (paneId: string): PaneLayout => ({ type: "leaf", paneId });
+
+describe("displayTitle", () => {
+  const pane = (foreground?: string): PaneState => ({ id: "a", protocol: "shell", title: "Terminal 1", state: "connected", foreground });
+
+  it("is claude only while claude is in the foreground", () => {
+    expect(displayTitle({ title: "Terminal 1" }, pane("claude"))).toBe("claude");
+    expect(displayTitle({ title: "Terminal 1" }, pane("bash"))).toBe("Terminal 1");
+    expect(displayTitle({ title: "Terminal 1" }, pane())).toBe("Terminal 1");
+    expect(displayTitle({ title: "Terminal 1" }, undefined)).toBe("Terminal 1");
+  });
+
+  it("keeps a name the user picked", () => {
+    expect(displayTitle({ title: "api", renamed: true }, pane("claude"))).toBe("api");
+  });
+});
 
 describe("collectPaneIds", () => {
   it("returns just the pane id for a leaf", () => {

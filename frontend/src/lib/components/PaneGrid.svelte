@@ -27,6 +27,7 @@
   export let onPaneState: (id: string, state: SessionState) => void;
   export let onPaneTitle: (id: string, title: string) => void;
   export let onPaneCwd: (id: string, path: string) => void;
+  export let onPaneForeground: (id: string, command: string) => void;
   export let onPaneClosed: (id: string) => void;
 
   let containerEl: HTMLDivElement | undefined;
@@ -124,6 +125,7 @@
               on:state={(e) => onPaneState(paneId, e.detail)}
               on:title={(e) => onPaneTitle(paneId, e.detail.title)}
               on:cwd={(e) => onPaneCwd(paneId, e.detail.path)}
+              on:foreground={(e) => onPaneForeground(paneId, e.detail.command)}
               on:closed={() => onPaneClosed(paneId)}
             />
           {/if}

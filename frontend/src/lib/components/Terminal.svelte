@@ -44,6 +44,7 @@
     ready: { sessionId: string };
     title: { title: string };
     cwd: { path: string };
+    foreground: { command: string };
   }>();
 
   // Where the working directory last came from, best first: the backend
@@ -264,6 +265,9 @@
         break;
       case "cwd_changed":
         reportCwd(event.path, 3);
+        break;
+      case "foreground_changed":
+        dispatch("foreground", { command: event.command });
         break;
       case "closed":
         // Guards term.onData/onResize below against writing to a session

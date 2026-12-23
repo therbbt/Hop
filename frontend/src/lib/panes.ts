@@ -19,6 +19,15 @@ export interface PaneState {
   /** The pane's working directory as last reported (see cwd.ts) - may still
    * start with `~` when it came from a window title. */
   cwd?: string;
+  /** The program running in the pane's foreground, as last reported - the
+   * shell itself at the prompt. Local shells on Linux only. */
+  foreground?: string;
+}
+
+/** What a tab is called right now: "claude" while Claude runs in its active
+ * pane, its own title otherwise. A name the user picked always wins. */
+export function displayTitle(tab: { title: string; renamed?: boolean }, pane: PaneState | undefined): string {
+  return !tab.renamed && pane?.foreground === "claude" ? "claude" : tab.title;
 }
 
 export type SplitDirection = "row" | "column";

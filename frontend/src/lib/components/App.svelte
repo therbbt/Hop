@@ -65,6 +65,7 @@
   import { terminalAppearanceVersion } from "../terminalAppearance";
   import {
     collectPaneIds,
+    displayTitle,
     insertSplit,
     removePane,
     updateSplitSizes,
@@ -228,7 +229,7 @@
   // for why sessions and groups are passed in rather than closed over.
   $: tabSummaries = tabs.map((t) => ({
     id: t.id,
-    title: t.title,
+    title: displayTitle(t, panes[t.activePaneId]),
     state: panes[t.activePaneId]?.state ?? "disconnected",
     protocol: panes[t.activePaneId]?.protocol,
     folderSlug: folderSlugForPane(panes[t.activePaneId], sessions, groups),
@@ -874,9 +875,19 @@
     panes = { ...panes, [paneId]: { ...pane, cwd } };
   }
 
+  function onPaneForeground(paneId: string, foreground: string) {
+    const pane = panes[paneId];
+    if (!pane || pane.foreground === foreground) return;
+    panes = { ...panes, [paneId]: { ...pane, foreground } };
+  }
+
   function onRename(id: string, title: string) {
     const trimmed = title.trim();
     if (!trimmed) return;
+    // Leaving the edit box without changing anything isn't a rename - it
+    // would otherwise pin a temporary "claude" to the tab for good.
+    const tab = tabs.find((t) => t.id === id);
+    if (tab && trimmed === displayTitle(tab, panes[tab.activePaneId])) return;
     tabs = tabs.map((t) => (t.id === id ? { ...t, title: trimmed, renamed: true } : t));
   }
 
@@ -891,7 +902,7 @@
   function onPaneClosed(paneId: string) {
     const pane = panes[paneId];
     if (!pane) return;
-    panes = { ...panes, [paneId]: { ...pane, state: "disconnected" } };
+    panes = { ...panes, [paneId]: { ...pane, state: "disconnected", foreground: undefined } };
   }
 
   /** Tab strip's right-click "Reconnect", offered only while a tab's active
@@ -1059,7 +1070,7 @@
   function rootPaletteStep(): PaletteStep {
     const tabItems: PaletteItem[] = tabs.map((tab, i) => ({
       id: `tab:${tab.id}`,
-      label: tab.title,
+      label: displayTitle(tab, panes[tab.activePaneId]),
       detail: tab.id === activeTabId ? "current tab" : "open tab",
       hint: i < 9 ? `Ctrl+Shift+${i + 1}` : undefined,
       run: () => selectTab(tab.id),
@@ -1229,7 +1240,7 @@
   }
 
   function renameTabStep(tab: Tab): PaletteStep {
-    return { kind: "input", placeholder: "Tab name", initial: tab.title, onSubmit: (title) => onRename(tab.id, title) };
+    return { kind: "input", placeholder: "Tab name", initial: displayTitle(tab, panes[tab.activePaneId]), onSubmit: (title) => onRename(tab.id, title) };
   }
 
   /** Appends the session after the target folder's last one. */
@@ -1340,6 +1351,7 @@
               {onPaneState}
               {onPaneTitle}
               {onPaneCwd}
+              {onPaneForeground}
               {onPaneClosed}
             />
           </div>
